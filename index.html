@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>متداول برو | سجل الصفقات والباكتيست</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Tajawal & Cairo for crisp Arabic UI -->
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <!-- Chart.js for Equity Curve -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Tajawal', 'sans-serif'],
+                    },
+                    colors: {
+                        darkbg: '#0b0f19',
+                        cardbg: '#111827',
+                        borderbg: '#1f2937',
+                        accent: '#3b82f6',
+                        profit: '#10b981',
+                        loss: '#ef4444'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f3f4f6;
+            font-family: 'Tajawal', sans-serif;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #111827;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #374151;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #4b5563;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-cardbg border-b border-borderbg sticky top-0 z-30 shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-emerald-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
+                    <i class="fa-solid fa-chart-line text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-white leading-none">متداول برو</h1>
+                    <p class="text-xs text-gray-400 mt-1">سجل الصفقات واختبار الباكتيست</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button onclick="exportToCSV()" class="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 text-gray-200 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition border border-gray-700">
+                    <i class="fa-solid fa-file-csv text-emerald-400"></i>
+                    <span class="hidden sm:inline">تصدير CSV</span>
+                </button>
+                <button onclick="clearAllDataPrompt()" class="flex items-center gap-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition border border-red-500/20">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span class="hidden sm:inline">مسح الكل</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Toast Notification -->
+        <div id="toast" class="fixed bottom-5 left-5 z-50 hidden transform transition-all duration-300 bg-gray-800 border border-gray-700 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3">
+            <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+            <span id="toast-message" class="text-sm font-medium">تمت العملية بنجاح</span>
+        </div>
+
+        <!-- 1. Dashboard KPIs -->
+        <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            <!-- Total Trades -->
+            <div class="bg-cardbg border border-borderbg rounded-2xl p-4 shadow-sm hover:border-gray-700 transition">
+                <div class="flex items-center justify-between text-gray-400 text-xs font-medium mb-2">
+                    <span>إجمالي الصفقات</span>
+                    <i class="fa-solid fa-layer-group text-blue-400"></i>
+                </div>
+                <div id="stat-total" class="text-2xl font-bold text-white">0</div>
+            </div>
+
+            <!-- Winning Trades -->
+            <div class="bg-cardbg border border-borderbg rounded-2xl p-4 shadow-sm hover:border-gray-700 transition">
+                <div class="flex items-center justify-between text-gray-400 text-xs font-medium mb-2">
+                    <span>الصفقات الرابحة</span>
+                    <i class="fa-solid fa-arrow-trend-up text-emerald-400"></i>
+                </div>
+                <div id="stat-wins" class="text-2xl font-bold text-emerald-400">0</div>
+            </div>
+
+            <!-- Losing Trades -->
+            <div class="bg-cardbg border border-borderbg rounded-2xl p-4 shadow-sm hover:border-gray-700 transition">
+                <div class="flex items-center justify-between text-gray-400 text-xs font-medium mb-2">
+                    <span>الصفقات الخاسرة</span>
+                    <i class="fa-solid fa-arrow-trend-down text-red-400"></i>
+                </div>
+                <div id="stat-losses" class="text-2xl font-bold text-red-400">0</div>
+            </div>
+
+            <!-- Win Rate -->
+            <div class="bg-cardbg border border-borderbg rounded-2xl p-4 shadow-sm hover:border-gray-700 transition">
+                <div class="flex items-center justify-between text-gray-400 text-xs font-medium mb-2">
+                    <span>نسبة النجاح (Win Rate)</span>
+                    <i class="fa-solid fa-bullseye text-purple-400"></i>
+                </div>
+                <div id="stat-winrate" class="text-2xl font-bold text-white">0%</div>
+                <div class="w-full bg-gray-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                    <div id="winrate-bar" class="bg-emerald-500 h-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Net PnL -->
+            <div class="bg-cardbg border border-borderbg rounded-2xl p-4 shadow-sm hover:border-gray-700 transition">
+                <div class="flex items-center justify-between text-gray-400 text-xs font-medium mb-2">
+                    <span>صافي الربح / الخسارة</span>
+                    <i class="fa-solid fa-wallet text-amber-400"></i>
+                </div>
+                <div id="stat-pnl" class="text-2xl font-bold text-white" dir="ltr">$0.00</div>
+            </div>
+
+            <!-- Profit Factor -->
+            <div class="bg-cardbg border border-borderbg rounded-2xl p-4 shadow-sm hover:border-gray-700 transition">
+                <div class="flex items-center justify-between text-gray-400 text-xs font-medium mb-2">
+                    <span>معامل الربحية (PF)</span>
+                    <i class="fa-solid fa-scale-balanced text-cyan-400"></i>
+                </div>
+                <div id="stat-pf" class="text-2xl font-bold text-white">0.00</div>
+            </div>
+        </section>
+
+        <!-- Main Grid: Form + Chart -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- 2. Add Trade Form -->
+            <section class="lg:col-span-4 bg-cardbg border border-borderbg rounded-2xl p-5 shadow-lg">
+                <h2 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-circle-plus text-blue-500"></i>
+                    تسجيل صفقة جديدة
+                </h2>
+
+                <form id="trade-form" class="space-y-4">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-400 mb-1">الزوج / الأصل *</label>
+                            <input type="text" id="symbol" required placeholder="مثال: EURUSD" 
+                                class="w-full bg-darkbg border border-gray-700 rounded-xl px-3 py-2 text-sm text-white uppercase focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-400 mb-1">نوع الصفقة *</label>
+                            <select id="type" class="w-full bg-darkbg border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500">
+                                <option value="BUY">شراء (Long)</option>
+                                <option value="SELL">بيع (Short)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-400 mb-1">سعر الدخول *</label>
+                            <input type="number" step="any" id="entryPrice" required placeholder="0.00" 
+                                class="w-full bg-darkbg border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" dir="ltr">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-400 mb-1">سعر الخروج *</label>
+                            <input type="number" step="any" id="exitPrice" required placeholder="0.00" 
+                                class="w-full bg-darkbg border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" dir="ltr">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-400 mb-1">وقف الخسارة (اختياري)</label>
+                            <input type="number" step="any" id="sl" placeholder="SL" 
+                                class="w-full bg-darkbg border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" dir="ltr">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-400 mb-1">الهدف (اختياري)</label>
+                            <input type="number" step="any" id="tp" placeholder="TP" 
+                                class="w-full bg-darkbg border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" dir="ltr">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-400 mb-1">حجم العقد / الكمية *</label>
+                            <input type="number" step="any" id="lotSize" value="1" required placeholder="1.0" 
+                                class="w-full bg-darkbg border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" dir="ltr">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-gray-400 mb-1">الربح/الخسارة ($) *</label>
+                            <input type="number" step="any" id="pnl" required placeholder="تلقائي أو يدوي" 
+                                class="w-full bg-darkbg border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" dir="ltr">
+                        </div>
+                    </div>
+
+                    <p class="text-[11px] text-gray-500 -mt-2">
+                        * يتم حساب الربح/الخسارة تلقائياً من (الخروج - الدخول) × الحجم، ويمكنك تعديله يدوياً.
+                    </p>
+
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 mb-1">تاريخ الصفقة *</label>
+                        <input type="date" id="date" required 
+                            class="w-full bg-darkbg border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 mb-1">ملاحظات / سبب الدخول</label>
+                        <textarea id="notes" rows="2" placeholder="استراتيجية، نفسية التداول..." 
+                            class="w-full bg-darkbg border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 resize-none"></textarea>
+                    </div>
+
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl transition shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-plus"></i>
+                        إضافة الصفقة للسجل
+                    </button>
+                </form>
+            </section>
+
+            <!-- 4. Equity Curve Chart -->
+            <section class="lg:col-span-8 bg-cardbg border border-borderbg rounded-2xl p-5 shadow-lg flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-chart-area text-emerald-500"></i>
+                            منحنى الرصيد التراكمي (Equity Curve)
+                        </h2>
+                        <p class="text-xs text-gray-400 mt-0.5">يوضح تطور الأرباح والخسائر مع كل صفقة بالترتيب</p>
+                    </div>
+                    <div class="text-xs font-medium px-3 py-1.5 rounded-lg bg-darkbg border border-borderbg text-gray-300">
+                        الرصيد الابتدائي: <span class="text-white font-bold" dir="ltr">$0.00</span> (تراكمي صافي)
+                    </div>
+                </div>
+                
+                <div class="relative flex-1 min-h-[300px] w-full">
+                    <canvas id="equityChart"></canvas>
+                </div>
+            </section>
+        </div>
+
+        <!-- 3. Trades History Table -->
+        <section class="bg-cardbg border border-borderbg rounded-2xl p-5 shadow-lg">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-list-ul text-blue-400"></i>
+                    سجل الصفقات
+                </h2>
+
+                <!-- Filters & Search -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 text-xs"></i>
+                        <input type="text" id="search-input" placeholder="بحث عن زوج..." 
+                            class="bg-darkbg border border-gray-700 rounded-xl pr-8 pl-3 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500 w-40 sm:w-52">
+                    </div>
+
+                    <div class="flex bg-darkbg p-1 rounded-xl border border-gray-700">
+                        <button onclick="setFilter('ALL')" id="filter-ALL" class="filter-btn px-3 py-1 text-xs font-medium rounded-lg bg-blue-600 text-white transition">الكل</button>
+                        <button onclick="setFilter('WIN')" id="filter-WIN" class="filter-btn px-3 py-1 text-xs font-medium rounded-lg text-gray-400 hover:text-white transition">رابحة</button>
+                        <button onclick="setFilter('LOSS')" id="filter-LOSS" class="filter-btn px-3 py-1 text-xs font-medium rounded-lg text-gray-400 hover:text-white transition">خاسرة</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Responsive Table -->
+            <div class="overflow-x-auto rounded-xl border border-borderbg">
+                <table class="w-full text-right text-sm whitespace-nowrap">
+                    <thead class="bg-darkbg text-gray-400 text-xs uppercase border-b border-borderbg">
+                        <tr>
+                            <th class="px-4 py-3 font-medium">التاريخ</th>
+                            <th class="px-4 py-3 font-medium">الزوج</th>
+                            <th class="px-4 py-3 font-medium">النوع</th>
+                            <th class="px-4 py-3 font-medium">الدخول</th>
+                            <th class="px-4 py-3 font-medium">الخروج</th>
+                            <th class="px-4 py-3 font-medium">الحجم</th>
+                            <th class="px-4 py-3 font-medium">النتيجة ($)</th>
+                            <th class="px-4 py-3 font-medium">الحالة</th>
+                            <th class="px-4 py-3 font-medium">ملاحظات</th>
+                            <th class="px-4 py-3 font-medium text-center">إجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody id="trades-tbody" class="divide-y divide-borderbg">
+                        <!-- Trades will be rendered here via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Empty State -->
+            <div id="empty-state" class="hidden py-12 text-center text-gray-500">
+                <i class="fa-solid fa-folder-open text-4xl mb-3 opacity-50"></i>
+                <p class="text-sm font-medium">لا توجد صفقات مطابقة للعرض حالياً.</p>
+                <p class="text-xs mt-1">أضف صفقة جديدة من النموذج أعلاه للبدء في حساب نسبة النجاح.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Custom Confirm Modal for Clear All -->
+    <div id="confirm-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-cardbg border border-borderbg rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
+            <div class="w-12 h-12 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center mx-auto mb-4">
+                <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+            </div>
+            <h3 class="text-lg font-bold text-white mb-2">مسح جميع الصفقات؟</h3>
+            <p class="text-sm text-gray-400 mb-6">هل أنت متأكد من حذف جميع البيانات المحفوظة في المتصفح؟ لا يمكن التراجع عن هذا الإجراء.</p>
+            <div class="flex gap-3">
+                <button onclick="closeConfirmModal()" class="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-200 py-2 rounded-xl text-sm font-medium transition">إلغاء</button>
+                <button onclick="executeClearAll()" class="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 rounded-xl text-sm font-medium transition">نعم، امسح الكل</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Storage Key
+        const STORAGE_KEY = 'trader_pro_journal_trades_v1';
+        
+        // State
+        let trades = [];
+        let currentFilter = 'ALL';
+        let equityChart = null;
+
+        // DOM Elements
+        const form = document.getElementById('trade-form');
+        const dateInput = document.getElementById('date');
+        const entryInput = document.getElementById('entryPrice');
+        const exitInput = document.getElementById('exitPrice');
+        const lotInput = document.getElementById('lotSize');
+        const typeInput = document.getElementById('type');
+        const pnlInput = document.getElementById('pnl');
+        const searchInput = document.getElementById('search-input');
+
+        // Initialize App
+        function init() {
+            // Set today's date as default
+            dateInput.valueAsDate = new Date();
+            
+            // Load trades from localStorage
+            loadTrades();
+            
+            // Setup Auto PnL calculation listeners
+            [entryInput, exitInput, lotInput, typeInput].forEach(el => {
+                el.addEventListener('input', calculateAutoPnL);
+                el.addEventListener('change', calculateAutoPnL);
+            });
+
+            // Search listener
+            searchInput.addEventListener('input', renderTable);
+
+            // Form submit
+            form.addEventListener('submit', handleAddTrade);
+
+            // Initial Render
+            updateAllUI();
+        }
+
+        // Load from localStorage
+        function loadTrades() {
+            try {
+                const stored = localStorage.getItem(STORAGE_KEY);
+                if (stored) {
+                    trades = JSON.parse(stored);
+                }
+            } catch (e) {
+                console.error('Error loading trades:', e);
+                trades = [];
+            }
+        }
+
+        // Save to localStorage
+        function saveTrades() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(trades));
+            } catch (e) {
+                console.error('Error saving trades:', e);
+                showToast('حدث خطأ أثناء الحفظ في المتصفح', 'error');
+            }
+        }
+
+        // Auto calculate PnL based on entry, exit, lot size and type
+        function calculateAutoPnL() {
+            const entry = parseFloat(entryInput.value);
+            const exit = parseFloat(exitInput.value);
+            const lot = parseFloat(lotInput.value);
+            const type = typeInput.value;
+
+            if (!isNaN(entry) && !isNaN(exit) && !isNaN(lot)) {
+                let diff = type === 'BUY' ? (exit - entry) : (entry - exit);
+                let calculated = diff * lot;
+                // Keep 2 decimal places
+                pnlInput.value = Number(calculated.toFixed(2));
+            }
+        }
+
+        // Handle Add Trade
+        function handleAddTrade(e) {
+            e.preventDefault();
+
+            const symbol = document.getElementById('symbol').value.trim().toUpperCase();
+            const type = typeInput.value;
+            const entryPrice = parseFloat(entryInput.value);
+            const exitPrice = parseFloat(exitInput.value);
+            const sl = document.getElementById('sl').value ? parseFloat(document.getElementById('sl').value) : null;
+            const tp = document.getElementById('tp').value ? parseFloat(document.getElementById('tp').value) : null;
+            const lotSize = parseFloat(lotInput.value);
+            const pnl = parseFloat(pnlInput.value);
+            const date = dateInput.value;
+            const notes = document.getElementById('notes').value.trim();
+
+            if (!symbol || isNaN(pnl)) {
+                showToast('يرجى التأكد من إدخال الزوج وقيمة الربح/الخسارة', 'error');
+                return;
+            }
+
+            const newTrade = {
+                id: Date.now().toString(),
+                symbol,
+                type,
+                entryPrice,
+                exitPrice,
+                sl,
+                tp,
+                lotSize,
+                pnl,
+                date,
+                notes
+            };
+
+            trades.push(newTrade);
+            // Sort by date ascending for accurate equity curve
+            trades.sort((a, b) => new Date(a.date) - new Date(b.date) || Number(a.id) - Number(b.id));
+            
+            saveTrades();
+            updateAllUI();
+            
+            // Reset form but keep date and lot size
+            const lastDate = dateInput.value;
+            const lastLot = lotInput.value;
+            form.reset();
+            dateInput.value = lastDate;
+            lotInput.value = lastLot;
+            
+            showToast('تمت إضافة الصفقة وحساب الإحصائيات بنجاح');
+        }
+
+        // Delete Single Trade
+        function deleteTrade(id) {
+            trades = trades.filter(t => t.id !== id);
+            saveTrades();
+            updateAllUI();
+            showToast('تم حذف الصفقة');
+        }
+
+        // Clear All Modal Controls
+        function clearAllDataPrompt() {
+            if (trades.length === 0) {
+                showToast('السجل فارغ بالفعل', 'error');
+                return;
+            }
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+        }
+
+        function executeClearAll() {
+            trades = [];
+            saveTrades();
+            updateAllUI();
+            closeConfirmModal();
+            showToast('تم مسح جميع الصفقات بنجاح');
+        }
+
+        // Set Filter (ALL / WIN / LOSS)
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('bg-blue-600', 'text-white');
+                btn.classList.add('text-gray-400');
+            });
+            const activeBtn = document.getElementById(`filter-${filter}`);
+            activeBtn.classList.add('bg-blue-600', 'text-white');
+            activeBtn.classList.remove('text-gray-400');
+            renderTable();
+        }
+
+        // Update Everything
+        function updateAllUI() {
+            updateStats();
+            renderTable();
+            renderEquityChart();
+        }
+
+        // Calculate & Update Dashboard Stats
+        function updateStats() {
+            const total = trades.length;
+            let wins = 0;
+            let losses = 0;
+            let grossProfit = 0;
+            let grossLoss = 0;
+            let netPnL = 0;
+
+            trades.forEach(t => {
+                netPnL += t.pnl;
+                if (t.pnl > 0) {
+                    wins++;
+                    grossProfit += t.pnl;
+                } else if (t.pnl < 0) {
+                    losses++;
+                    grossLoss += Math.abs(t.pnl);
+                }
+            });
+
+            const winRate = total > 0 ? ((wins / total) * 100) : 0;
+            const profitFactor = grossLoss > 0 ? (grossProfit / grossLoss) : (grossProfit > 0 ? Infinity : 0);
+
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-wins').textContent = wins;
+            document.getElementById('stat-losses').textContent = losses;
+            document.getElementById('stat-winrate').textContent = `${winRate.toFixed(1)}%`;
+            document.getElementById('winrate-bar').style.width = `${winRate}%`;
+
+            const pnlEl = document.getElementById('stat-pnl');
+            pnlEl.textContent = `${netPnL >= 0 ? '+' : '-'}$${Math.abs(netPnL).toFixed(2)}`;
+            pnlEl.className = `text-2xl font-bold ${netPnL > 0 ? 'text-emerald-400' : netPnL < 0 ? 'text-red-400' : 'text-white'}`;
+
+            const pfEl = document.getElementById('stat-pf');
+            pfEl.textContent = profitFactor === Infinity ? '∞' : profitFactor.toFixed(2);
+            pfEl.className = `text-2xl font-bold ${profitFactor >= 1.5 ? 'text-emerald-400' : profitFactor >= 1 ? 'text-amber-400' : total === 0 ? 'text-white' : 'text-red-400'}`;
+        }
+
+        // Render Trades Table
+        function renderTable() {
+            const tbody = document.getElementById('trades-tbody');
+            const emptyState = document.getElementById('empty-state');
+            const searchQuery = searchInput.value.trim().toUpperCase();
+
+            // Filter trades (show newest first in table)
+            const filtered = [...trades].reverse().filter(t => {
+                const matchesSearch = t.symbol.includes(searchQuery) || (t.notes && t.notes.toUpperCase().includes(searchQuery));
+                const matchesFilter = currentFilter === 'ALL' 
+                    || (currentFilter === 'WIN' && t.pnl > 0)
+                    || (currentFilter === 'LOSS' && t.pnl < 0);
+                return matchesSearch && matchesFilter;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = filtered.map(t => {
+                const isWin = t.pnl > 0;
+                const isLoss = t.pnl < 0;
+                const statusBadge = isWin 
+                    ? `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">رابحة</span>`
+                    : isLoss 
+                    ? `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-red-500/10 text-red-400 border border-red-500/20">خاسرة</span>`
+                    : `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-500/10 text-gray-400 border border-gray-500/20">تعادل</span>`;
+
+                const typeBadge = t.type === 'BUY'
+                    ? `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-caret-up ml-1"></i>شراء</span>`
+                    : `<span class="text-red-400 font-bold"><i class="fa-solid fa-caret-down ml-1"></i>بيع</span>`;
+
+                const pnlFormatted = `<span dir="ltr" class="font-bold ${isWin ? 'text-emerald-400' : isLoss ? 'text-red-400' : 'text-gray-300'}">${t.pnl >= 0 ? '+' : '-'}$${Math.abs(t.pnl).toFixed(2)}</span>`;
+
+                return `
+                    <tr class="hover:bg-gray-800/40 transition">
+                        <td class="px-4 py-3 text-gray-300 text-xs">${t.date}</td>
+                        <td class="px-4 py-3 font-bold text-white">${t.symbol}</td>
+                        <td class="px-4 py-3 text-xs">${typeBadge}</td>
+                        <td class="px-4 py-3 text-gray-300" dir="ltr">${t.entryPrice}</td>
+                        <td class="px-4 py-3 text-gray-300" dir="ltr">${t.exitPrice}</td>
+                        <td class="px-4 py-3 text-gray-300" dir="ltr">${t.lotSize}</td>
+                        <td class="px-4 py-3">${pnlFormatted}</td>
+                        <td class="px-4 py-3">${statusBadge}</td>
+                        <td class="px-4 py-3 text-gray-400 text-xs max-w-[160px] truncate" title="${t.notes || ''}">${t.notes || '-'}</td>
+                        <td class="px-4 py-3 text-center">
+                            <button onclick="deleteTrade('${t.id}')" class="text-gray-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition" title="حذف الصفقة">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // Render Equity Curve using Chart.js
+        function renderEquityChart() {
+            const ctx = document.getElementById('equityChart').getContext('2d');
+            
+            const labels = ['البداية'];
+            const dataPoints = [0];
+            let cumulative = 0;
+
+            trades.forEach((t, index) => {
+                cumulative += t.pnl;
+                labels.push(`#${index + 1} (${t.symbol})`);
+                dataPoints.push(Number(cumulative.toFixed(2)));
+            });
+
+            const lineColor = cumulative >= 0 ? '#10b981' : '#ef4444';
+            const fillColor = cumulative >= 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)';
+
+            if (equityChart) {
+                equityChart.destroy();
+            }
+
+            equityChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'الرصيد التراكمي ($)',
+                        data: dataPoints,
+                        borderColor: lineColor,
+                        backgroundColor: fillColor,
+                        borderWidth: 2.5,
+                        pointBackgroundColor: lineColor,
+                        pointRadius: 3.5,
+                        pointHoverRadius: 6,
+                        fill: true,
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            backgroundColor: '#1f2937',
+                            titleColor: '#f3f4f6',
+                            bodyColor: '#ffffff',
+                            borderColor: '#374151',
+                            borderWidth: 1,
+                            padding: 10,
+                            callbacks: {
+                                label: function(context) {
+                                    const val = context.parsed.y;
+                                    return ` الصافي التراكمي: ${val >= 0 ? '+' : '-'}$${Math.abs(val).toFixed(2)}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.05)'
+                            },
+                            ticks: {
+                                color: '#9ca3af',
+                                font: { family: 'Tajawal', size: 11 }
+                            }
+                        },
+                        y: {
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.05)'
+                            },
+                            ticks: {
+                                color: '#9ca3af',
+                                font: { family: 'Tajawal', size: 11 },
+                                callback: function(value) {
+                                    return '$' + value;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Export Data to CSV (with UTF-8 BOM for Arabic Excel compatibility)
+        function exportToCSV() {
+            if (trades.length === 0) {
+                showToast('لا توجد صفقات لتصديرها', 'error');
+                return;
+            }
+
+            const headers = ['التاريخ', 'الزوج', 'النوع', 'سعر الدخول', 'سعر الخروج', 'وقف الخسارة', 'الهدف', 'حجم العقد', 'الربح/الخسارة ($)', 'ملاحظات'];
+            const rows = trades.map(t => [
+                t.date,
+                t.symbol,
+                t.type === 'BUY' ? 'شراء' : 'بيع',
+                t.entryPrice,
+                t.exitPrice,
+                t.sl ?? '',
+                t.tp ?? '',
+                t.lotSize,
+                t.pnl,
+                `"${(t.notes || '').replace(/"/g, '""')}"`
+            ]);
+
+            const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `trading_journal_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('تم تصدير ملف CSV بنجاح');
+        }
+
+        // Toast Helper
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            const msg = document.getElementById('toast-message');
+
+            msg.textContent = message;
+            if (type === 'error') {
+                icon.className = 'fa-solid fa-circle-exclamation text-red-400 text-lg';
+            } else {
+                icon.className = 'fa-solid fa-circle-check text-emerald-400 text-lg';
+            }
+
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        // Start App
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
